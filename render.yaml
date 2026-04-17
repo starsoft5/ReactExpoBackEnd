@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: backend-api
+    runtime: docker
+    dockerfilePath: ./src/Dockerfile
+    dockerContext: ./src
+    plan: free
+    region: oregon
+    healthCheckPath: /
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
