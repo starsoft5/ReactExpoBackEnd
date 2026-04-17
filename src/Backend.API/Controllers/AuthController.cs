@@ -1,0 +1,103 @@
+using System.Security.Claims;
+using Backend.Application.DTOs;
+using Backend.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Backend.API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize(Roles = "User")]
+public class AuthController : ControllerBase
+{
+    private readonly IAuthService _authService;
+
+    public AuthController(IAuthService authService)
+    {
+        _authService = authService;
+    }
+
+    /// <summary>
+    /// Login with email and password. Returns JWT access token + refresh token.
+    /// OAuth 2.0 Resource Owner Password flow.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
+    {
+        try
+        {
+            var result = await _authService.LoginAsync(loginDto);
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Register a new user account.
+    /// </summary>
+    [AllowAnonymous]
+    //[Authorize(Roles = "Admin,User")]
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterDto registerDto)
+    {
+        try
+        {
+            var result = await _authService.RegisterAsync(registerDto);
+            return CreatedAtAction(nameof(Register), result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Refresh an expired access token using a valid refresh token.
+    /// OAuth 2.0 Token Refresh flow.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("refresh")]
+    public async Task<IActionResult> RefreshToken([FromBody] TokenRequestDto tokenRequest)
+    {
+        try
+        {
+            var result = await _authService.RefreshTokenAsync(tokenRequest);
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Logout the current user. Invalidates the refresh token.
+    /// </summary>
+    [Authorize(Roles = "Admin,User")]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (userIdClaim == null || !int.TryParse(userIdClaim, out var userId))
+            return Unauthorized(new { message = "Invalid token." });
+
+        await _authService.LogoutAsync(userId);
+        return Ok(new { message = "Logged out successfully." });
+    }
+
+    /// <summary>
+    /// Returns OIDC discovery configuration for the frontend client.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet(".well-known/openid-configuration")]
+    public IActionResult GetOidcConfiguration()
+    {
+        var config = _authService.GetOidcConfiguration();
+        return Ok(config);
+    }
+}
