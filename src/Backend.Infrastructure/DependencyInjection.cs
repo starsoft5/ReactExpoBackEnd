@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ICustomerService, CustomerService>();
         services.AddScoped<IInventoryService, InventoryService>();
+        services.AddScoped<IEmailService, EmailService>();
 
         // JWT Authentication
         var jwtKey = configuration["Jwt:Key"]!;

@@ -91,6 +91,38 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
+    /// Request a password reset. Emails a reset link to the user if the
+    /// account exists. Always returns a generic success message to avoid
+    /// leaking which emails are registered.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
+    {
+        var result = await _authService.ForgotPasswordAsync(dto);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Complete a password reset using the token emailed to the user.
+    /// Validates the token + expiry and updates PasswordHash.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
+    {
+        try
+        {
+            var result = await _authService.ResetPasswordAsync(dto);
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Returns OIDC discovery configuration for the frontend client.
     /// </summary>
     [AllowAnonymous]

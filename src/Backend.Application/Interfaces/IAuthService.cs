@@ -8,5 +8,7 @@ public interface IAuthService
     Task<AuthResponseDto> RegisterAsync(RegisterDto registerDto);
     Task<AuthResponseDto> RefreshTokenAsync(TokenRequestDto tokenRequest);
     Task LogoutAsync(int userId);
+    Task<ForgotPasswordResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto);
+    Task<ResetPasswordResponseDto> ResetPasswordAsync(ResetPasswordDto dto);
     OidcConfigurationDto GetOidcConfiguration();
 }

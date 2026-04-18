@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Backend.Application.DTOs;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
@@ -10,15 +11,18 @@ public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepository;
     private readonly ITokenService _tokenService;
+    private readonly IEmailService _emailService;
     private readonly IConfiguration _configuration;
 
     public AuthService(
         IUserRepository userRepository,
         ITokenService tokenService,
+        IEmailService emailService,
         IConfiguration configuration)
     {
         _userRepository = userRepository;
         _tokenService = tokenService;
+        _emailService = emailService;
         _configuration = configuration;
     }
 
@@ -111,6 +115,68 @@ public class AuthService : IAuthService
         user.RefreshToken = null;
         user.RefreshTokenExpiryTime = null;
         await _userRepository.UpdateAsync(user);
+    }
+
+    public async Task<ForgotPasswordResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto)
+    {
+        const string genericMessage =
+            "If an account with that email exists, a password reset link has been sent.";
+
+        var user = await _userRepository.GetByEmailAsync(dto.Email);
+        if (user == null || !user.IsActive)
+            return new ForgotPasswordResponseDto { Message = genericMessage };
+
+        var token = GenerateResetToken();
+        user.PasswordResetToken = token;
+        user.PasswordResetTokenExpiry = DateTime.UtcNow.AddHours(1);
+        await _userRepository.UpdateAsync(user);
+
+        var frontendUrl = _configuration["App:FrontendUrl"] ?? "http://localhost:3000";
+        var resetLink =
+            $"{frontendUrl.TrimEnd('/')}/reset-password" +
+            $"?email={Uri.EscapeDataString(user.Email)}&token={Uri.EscapeDataString(token)}";
+
+        await _emailService.SendPasswordResetEmailAsync(
+            user.Email,
+            $"{user.FirstName} {user.LastName}".Trim(),
+            resetLink);
+
+        return new ForgotPasswordResponseDto { Message = genericMessage };
+    }
+
+    public async Task<ResetPasswordResponseDto> ResetPasswordAsync(ResetPasswordDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Token))
+            throw new UnauthorizedAccessException("Invalid or expired reset link.");
+
+        var user = await _userRepository.GetByEmailAsync(dto.Email)
+            ?? throw new UnauthorizedAccessException("Invalid or expired reset link.");
+
+        if (user.PasswordResetToken != dto.Token ||
+            user.PasswordResetTokenExpiry == null ||
+            user.PasswordResetTokenExpiry <= DateTime.UtcNow)
+            throw new UnauthorizedAccessException("Invalid or expired reset link.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.PasswordResetToken = null;
+        user.PasswordResetTokenExpiry = null;
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryTime = null;
+        await _userRepository.UpdateAsync(user);
+
+        return new ResetPasswordResponseDto
+        {
+            Message = "Password has been reset. You can now sign in with your new password.",
+        };
+    }
+
+    private static string GenerateResetToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        return Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
     }
 
     public OidcConfigurationDto GetOidcConfiguration()
