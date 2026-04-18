@@ -146,16 +146,24 @@ public class AuthService : IAuthService
 
     public async Task<ResetPasswordResponseDto> ResetPasswordAsync(ResetPasswordDto dto)
     {
+        // DEBUG: temporary distinct messages to diagnose which guard fails. Revert to
+        // the single generic "Invalid or expired reset link." message before production.
         if (string.IsNullOrWhiteSpace(dto.Token))
-            throw new UnauthorizedAccessException("Invalid or expired reset link.");
+            throw new UnauthorizedAccessException($"debug: empty token (email=[{dto.Email}])");
 
         var user = await _userRepository.GetByEmailAsync(dto.Email)
-            ?? throw new UnauthorizedAccessException("Invalid or expired reset link.");
+            ?? throw new UnauthorizedAccessException($"debug: no user for email=[{dto.Email}]");
 
-        if (user.PasswordResetToken != dto.Token ||
-            user.PasswordResetTokenExpiry == null ||
-            user.PasswordResetTokenExpiry <= DateTime.UtcNow)
-            throw new UnauthorizedAccessException("Invalid or expired reset link.");
+        if (user.PasswordResetToken == null)
+            throw new UnauthorizedAccessException("debug: user has no stored reset token");
+        if (user.PasswordResetToken != dto.Token)
+            throw new UnauthorizedAccessException(
+                $"debug: token mismatch stored=[{user.PasswordResetToken}] (len={user.PasswordResetToken.Length}) body=[{dto.Token}] (len={dto.Token.Length})");
+        if (user.PasswordResetTokenExpiry == null)
+            throw new UnauthorizedAccessException("debug: expiry is null");
+        if (user.PasswordResetTokenExpiry <= DateTime.UtcNow)
+            throw new UnauthorizedAccessException(
+                $"debug: expired at {user.PasswordResetTokenExpiry:O} (now {DateTime.UtcNow:O})");
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
         user.PasswordResetToken = null;

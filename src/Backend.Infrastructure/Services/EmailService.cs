@@ -20,11 +20,14 @@ public class EmailService : IEmailService
     public async Task SendPasswordResetEmailAsync(string toEmail, string toName, string resetLink)
     {
         var subject = "Reset your password";
+        var safeName = System.Net.WebUtility.HtmlEncode(toName);
+        var safeLink = System.Net.WebUtility.HtmlEncode(resetLink);
         var body =
-            $"Hi {toName},\n\n" +
-            "We received a request to reset your password. Click the link below to choose a new one (valid for 1 hour):\n\n" +
-            $"{resetLink}\n\n" +
-            "If you didn't request this, you can safely ignore this email.";
+            $"<p>Hi {safeName},</p>" +
+            "<p>We received a request to reset your password. Click the link below to choose a new one (valid for 1 hour):</p>" +
+            $"<p><a href=\"{safeLink}\">Reset your password</a></p>" +
+            $"<p>Or paste this URL into your browser:<br><code>{safeLink}</code></p>" +
+            "<p>If you didn't request this, you can safely ignore this email.</p>";
 
         var host = _configuration["Smtp:Host"];
         var fromAddress = _configuration["Smtp:From"];
@@ -51,7 +54,7 @@ public class EmailService : IEmailService
             From = new MailAddress(fromAddress, "Password Reset"),
             Subject = subject,
             Body = body,
-            IsBodyHtml = false,
+            IsBodyHtml = true,
         };
         message.To.Add(new MailAddress(toEmail, toName));
 

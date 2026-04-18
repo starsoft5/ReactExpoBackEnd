@@ -109,8 +109,36 @@ public class AuthController : ControllerBase
     /// </summary>
     [AllowAnonymous]
     [HttpPost("reset-password")]
-    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
+    public async Task<IActionResult> ResetPassword()
     {
+        // DEBUG: read raw body and log verbatim before model binding, so we see
+        // exactly what the client sent. Revert to [FromBody] ResetPasswordDto dto
+        // once the token-missing issue is identified.
+        Request.EnableBuffering();
+        Request.Body.Position = 0;
+        using var reader = new System.IO.StreamReader(
+            Request.Body, System.Text.Encoding.UTF8, leaveOpen: true);
+        var rawBody = await reader.ReadToEndAsync();
+        Request.Body.Position = 0;
+        Console.WriteLine($"[ResetPassword] Content-Type={Request.ContentType}");
+        Console.WriteLine($"[ResetPassword] Raw body=[{rawBody}]");
+
+        ResetPasswordDto? dto;
+        try
+        {
+            dto = System.Text.Json.JsonSerializer.Deserialize<ResetPasswordDto>(
+                rawBody,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            return BadRequest(new { message = $"debug: invalid JSON — {ex.Message}" });
+        }
+        if (dto == null)
+            return BadRequest(new { message = "debug: dto was null after deserialization" });
+
+        Console.WriteLine($"[ResetPassword] Parsed Email=[{dto.Email}] Token=[{dto.Token}] (tokenLen={dto.Token?.Length ?? -1})");
+
         try
         {
             var result = await _authService.ResetPasswordAsync(dto);
